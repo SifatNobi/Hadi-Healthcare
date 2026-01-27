@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Hadi Healthcare - Connecting patients with local helpers for treatment assistance">
+    <title>Hadi Healthcare</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Google Fonts for Bangla support -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <!-- Header with Language Toggle -->
+    <header class="main-header">
+        <div class="header-container">
+            <div class="logo" onclick="showSection('home')">
+                <span class="logo-icon">🏥</span>
+                <span class="logo-text">Hadi Healthcare</span>
+            </div>
+            
+            <div class="header-right">
+                <!-- Language Toggle -->
+                <div class="language-toggle">
+                    <button class="lang-btn active" data-lang="en">EN</button>
+                    <button class="lang-btn" data-lang="bn">বাংলা</button>
+                </div>
+                
+                <!-- User Menu (shown when logged in) -->
+                <div class="user-menu hidden" id="userMenu">
+                    <span class="user-name" id="userName"></span>
+                    <button class="btn btn-outline btn-sm" id="logoutBtn" data-text="logout"></button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content">
+        
+        <!-- ==================== HOME SECTION ==================== -->
+        <section id="home" class="section active">
+            <div class="container">
+                <div class="hero">
+                    <h1 class="hero-title" data-text="heroTitle"></h1>
+                    <p class="hero-subtitle" data-text="heroSubtitle"></p>
+                </div>
+
+                <!-- How It Works -->
+                <div class="how-it-works">
+                    <h2 class="section-title" data-text="howItWorks"></h2>
+                    <div class="steps-grid">
+                        <div class="step-card">
+                            <div class="step-number">1</div>
+                            <div class="step-icon">📍</div>
+                            <h3 data-text="step1Title"></h3>
+                            <p data-text="step1Desc"></p>
+                        </div>
+                        <div class="step-card">
+                            <div class="step-number">2</div>
+                            <div class="step-icon">🔍</div>
+                            <h3 data-text="step2Title"></h3>
+                            <p data-text="step2Desc"></p>
+                        </div>
+                        <div class="step-card">
+                            <div class="step-number">3</div>
+                            <div class="step-icon">📞</div>
+                            <h3 data-text="step3Title"></h3>
+                            <p data-text="step3Desc"></p>
+                        </div>
+                        <div class="step-card">
+                            <div class="step-number">4</div>
+                            <div class="step-icon">🤝</div>
+                            <h3 data-text="step4Title"></h3>
+                            <p data-text="step4Desc"></p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- CTA Buttons -->
+                <div class="cta-section">
+                    <h2 class="section-title" data-text="getStarted"></h2>
+                    <div class="cta-buttons">
+                        <button class="btn btn-primary btn-lg" id="needHelpBtn" data-text="needHelp"></button>
+                        <button class="btn btn-secondary btn-lg" id="wantHelpBtn" data-text="wantHelp"></button>
+                    </div>
+                </div>
+
+                <!-- Quick Info Cards -->
+                <div class="info-cards">
+                    <div class="info-card">
+                        <div class="info-icon">💰</div>
+                        <h3 data-text="noPayments"></h3>
+                        <p data-text="noPaymentsDesc"></p>
+                    </div>
+                    <div class="info-card">
+                        <div class="info-icon">💊</div>
+                        <h3 data-text="noMedical"></h3>
+                        <p data-text="noMedicalDesc"></p>
+                    </div>
+                    <div class="info-card">
+                        <div class="info-icon">💬</div>
+                        <h3 data-text="phoneOnly"></h3>
+                        <p data-text="phoneOnlyDesc"></p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== AUTH SECTION ==================== -->
+        <section id="auth" class="section">
+            <div class="container">
+                <div class="auth-container">
+                    <!-- Auth Tabs -->
+                    <div class="auth-tabs">
+                        <button class="auth-tab active" data-tab="login" data-text="login"></button>
+                        <button class="auth-tab" data-tab="signup" data-text="signUp"></button>
+                    </div>
+
+                    <!-- Login Form -->
+                    <form id="loginForm" class="auth-form active">
+                        <h2 class="auth-title" data-text="welcomeBack"></h2>
+                        
+                        <div class="form-group">
+                            <label for="loginEmail" data-text="email"></label>
+                            <input type="email" id="loginEmail" required>
+                            <span class="error-message" id="loginEmailError"></span>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="loginPassword" data-text="password"></label>
+                            <input type="password" id="loginPassword" required>
+                            <span class="error-message" id="loginPasswordError"></span>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary btn-full" data-text="loginBtn"></button>
+                        
+                        <p class="auth-switch" data-text="noAccount"></p>
+                    </form>
+
+                    <!-- Signup Form -->
+                    <form id="signupForm" class="auth-form">
+                        <h2 class="auth-title" data-text="createAccount"></h2>
+                        
+                        <div class="form-group">
+                            <label for="signupName" data-text="fullName"></label>
+                            <input type="text" id="signupName" required>
+                            <span class="error-message" id="signupNameError"></span>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="signupEmail" data-text="email"></label>
+                            <input type="email" id="signupEmail" required>
+                            <span class="error-message" id="signupEmailError"></span>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label for="signupPassword" data-text="password"></label>
+                            <input type="password" id="signupPassword" required minlength="6">
+                            <span class="error-message" id="signupPasswordError"></span>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="signupConfirmPassword" data-text="confirmPassword"></label>
+                            <input type="password" id="signupConfirmPassword" required>
+                            <span class="error-message" id="signupConfirmPasswordError"></span>
+                        </div>
+
+                        <!-- Role Selection -->
+                        <div class="form-group">
+                            <label data-text="selectRole"></label>
+                            <div class="role-selection">
+                                <label class="role-option">
+                                    <input type="radio" name="role" value="patient" required>
+                                    <span class="role-card">
+                                        <span class="role-icon">🏥</span>
+                                        <span class="role-title" data-text="patient"></span>
+                                        <span class="role-desc" data-text="patientDesc"></span>
+                                    </span>
+                                </label>
+                                <label class="role-option">
+                                    <input type="radio" name="role" value="helper" required>
+                                    <span class="role-card">
+                                        <span class="role-icon">🤝</span>
+                                        <span class="role-title" data-text="helper"></span>
+                                        <span class="role-desc" data-text="helperDesc"></span>
+                                    </span>
+                                </label>
+                            </div>
+                            <span class="error-message" id="signupRoleError"></span>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary btn-full" data-text="signUpBtn"></button>
+                        
+                        <p class="auth-switch" data-text="hasAccount"></p>
+                    </form>
+
+                    <button class="btn btn-text back-btn" onclick="showSection('home')" data-text="backHome"></button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== PATIENT DASHBOARD ==================== -->
+        <section id="patientDashboard" class="section">
+            <div class="container">
+                <div class="dashboard-header">
+                    <h1 class="dashboard-title" data-text="patientDashboard"></h1>
+                    <p class="dashboard-subtitle" data-text="patientDashboardDesc"></p>
+                </div>
+
+                <!-- Safety Warning -->
+                <div class="warning-banner patient-warning">
+                    <div class="warning-icon">⚠️</div>
+                    <div class="warning-content">
+                        <h3 data-text="safetyWarning"></h3>
+                        <p data-text="patientWarning"></p>
+                    </div>
+                </div>
+
+                <!-- Request Form -->
+                <div class="dashboard-grid">
+                    <div class="dashboard-card">
+                        <h2 class="card-title" data-text="postRequest"></h2>
+                        
+                        <form id="requestForm">
+                            <div class="form-group">
+                                <label for="patientName" data-text="nameNickname"></label>
+                                <input type="text" id="patientName" required>
+                                <span class="error-message" id="patientNameError"></span>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="treatmentCity" data-text="treatmentCity"></label>
+                                <div class="city-search-wrapper">
+                                    <input type="text" id="treatmentCity" autocomplete="off" required>
+                                    <div class="city-suggestions" id="treatmentCitySuggestions"></div>
+                                </div>
+                                <span class="helper-text" data-text="cityHelperText"></span>
+                                <span class="error-message" id="treatmentCityError"></span>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="helpDescription" data-text="helpDescription"></label>
+                                <textarea id="helpDescription" rows="4" required></textarea>
+                                <span class="helper-text" data-text="descriptionHelperText"></span>
+                                <span class="error-message" id="helpDescriptionError"></span>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="patientPhone" data-text="phoneNumber"></label>
+                                <input type="tel" id="patientPhone" required>
+                                <span class="helper-text" data-text="phoneHelperText"></span>
+                                <span class="error-message" id="patientPhoneError"></span>
+                            </div>
+
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary" id="submitRequestBtn" data-text="submitRequest"></button>
+                                <button type="button" class="btn btn-outline hidden" id="updateRequestBtn" data-text="updateRequest"></button>
+                                <button type="button" class="btn btn-danger hidden" id="cancelEditBtn" data-text="cancelEdit"></button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- My Request -->
+                    <div class="dashboard-card">
+                        <h2 class="card-title" data-text="myRequest"></h2>
+                        <div id="myRequestContainer">
+                            <div class="empty-state" id="noRequestState">
+                                <div class="empty-icon">📋</div>
+                                <p data-text="noRequestYet"></p>
+                            </div>
+                            <div class="request-card hidden" id="myRequestCard">
+                                <div class="request-header">
+                                    <span class="request-city" id="myRequestCity"></span>
+                                    <span class="request-status active" data-text="activeStatus"></span>
+                                </div>
+                                <h3 class="request-name" id="myRequestName"></h3>
+                                <p class="request-description" id="myRequestDescription"></p>
+                                <div class="request-phone">
+                                    <span class="phone-icon">📞</span>
+                                    <span id="myRequestPhone"></span>
+                                </div>
+                                <div class="request-actions">
+                                    <button class="btn btn-outline btn-sm" id="editRequestBtn" data-text="editRequest"></button>
+                                    <button class="btn btn-danger btn-sm" id="deleteRequestBtn" data-text="deleteRequest"></button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Disclaimer Link -->
+                <div class="dashboard-footer">
+                    <button class="btn btn-text" onclick="showSection('disclaimer')" data-text="viewDisclaimer"></button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== HELPER DASHBOARD ==================== -->
+        <section id="helperDashboard" class="section">
+            <div class="container">
+                <div class="dashboard-header">
+                    <h1 class="dashboard-title" data-text="helperDashboard"></h1>
+                    <p class="dashboard-subtitle" data-text="helperDashboardDesc"></p>
+                </div>
+
+                <!-- Ethics Warning -->
+                <div class="warning-banner helper-warning">
+                    <div class="warning-icon">⚠️</div>
+                    <div class="warning-content">
+                        <h3 data-text="ethicsWarning"></h3>
+                        <p data-text="helperWarning"></p>
+                    </div>
+                </div>
+
+                <!-- City Search -->
+                <div class="search-section">
+                    <div class="search-box">
+                        <label for="helperCitySearch" data-text="searchCity"></label>
+                        <div class="search-input-wrapper">
+                            <span class="search-icon">🔍</span>
+                            <input type="text" id="helperCitySearch" autocomplete="off">
+                            <div class="city-suggestions" id="helperCitySuggestions"></div>
+                        </div>
+                        <span class="helper-text" data-text="searchCityHelper"></span>
+                    </div>
+                </div>
+
+                <!-- Selected City Display -->
+                <div class="selected-city-display hidden" id="selectedCityDisplay">
+                    <h2>
+                        <span data-text="showingRequestsFor"></span>
+                        <span class="city-name" id="selectedCityName"></span>
+                    </h2>
+                    <button class="btn btn-text btn-sm" id="clearCitySearch" data-text="clearSearch"></button>
+                </div>
+
+                <!-- Patient Requests Grid -->
+                <div class="requests-section">
+                    <div class="requests-header">
+                        <h2 class="section-title" data-text="patientRequests"></h2>
+                        <span class="request-count" id="requestCount"></span>
+                    </div>
+
+                    <div id="requestsContainer">
+                        <!-- Initial State -->
+                        <div class="empty-state" id="searchPromptState">
+                            <div class="empty-icon">🔍</div>
+                            <p data-text="searchToViewRequests"></p>
+                        </div>
+
+                        <!-- No Results State -->
+                        <div class="empty-state hidden" id="noResultsState">
+                            <div class="empty-icon">📭</div>
+                            <p data-text="noRequestsInCity"></p>
+                        </div>
+
+                        <!-- Requests Grid -->
+                        <div class="requests-grid hidden" id="requestsGrid"></div>
+                    </div>
+                </div>
+
+                <!-- Disclaimer Link -->
+                <div class="dashboard-footer">
+                    <button class="btn btn-text" onclick="showSection('disclaimer')" data-text="viewDisclaimer"></button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== DISCLAIMER SECTION ==================== -->
+        <section id="disclaimer" class="section">
+            <div class="container">
+                <div class="disclaimer-container">
+                    <h1 class="disclaimer-title" data-text="disclaimerTitle"></h1>
+                    
+                    <div class="disclaimer-content">
+                        <div class="disclaimer-item">
+                            <div class="disclaimer-icon">🔗</div>
+                            <p data-text="disclaimer1"></p>
+                        </div>
+                        
+                        <div class="disclaimer-item">
+                            <div class="disclaimer-icon">🚫</div>
+                            <p data-text="disclaimer2"></p>
+                        </div>
+                        
+                        <div class="disclaimer-item">
+                            <div class="disclaimer-icon">👤</div>
+                            <p data-text="disclaimer3"></p>
+                        </div>
+                    </div>
+
+                    <div class="disclaimer-footer">
+                        <p data-text="useAtOwnRisk"></p>
+                    </div>
+
+                    <button class="btn btn-primary" id="disclaimerBackBtn" data-text="goBack"></button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="main-footer">
+        <div class="footer-container">
+            <div class="footer-logo">
+                <span class="logo-icon">🏥</span>
+                <span>Hadi Healthcare</span>
+            </div>
+            <p class="footer-tagline" data-text="footerTagline"></p>
+            <p class="footer-copyright">&copy; 2024 Hadi Healthcare. <span data-text="allRights"></span></p>
+        </div>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+</html>
