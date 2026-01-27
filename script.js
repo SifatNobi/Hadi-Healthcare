@@ -1,9 +1,27 @@
 /**
  * ============================================
- * HADI HEALTHCARE - SCRIPT.JS
+ * HADI HEALTHCARE - SCRIPT.JS WITH FIREBASE
  * Patient-Helper Connection Platform
  * ============================================
  */
+
+// ==================== FIREBASE CONFIGURATION ====================
+// IMPORTANT: Replace these values with YOUR Firebase config from Step 3!
+const firebaseConfig = {
+    apiKey: "YOUR_API_KEY_HERE",
+    authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+    projectId: "YOUR_PROJECT_ID",
+    storageBucket: "YOUR_PROJECT_ID.appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
+};
+
+// Initialize Firebase
+firebase.initializeApp(firebaseConfig);
+
+// Initialize Firebase services
+const auth = firebase.auth();
+const db = firebase.firestore();
 
 // ==================== LANGUAGE TRANSLATIONS ====================
 const translations = {
@@ -65,6 +83,9 @@ const translations = {
         descriptionRequired: "Please describe the help you need",
         phoneRequired: "Phone number is required",
         phoneInvalid: "Please enter a valid phone number",
+        loginError: "Invalid email or password",
+        signupError: "Could not create account. Try again.",
+        emailExists: "An account with this email already exists",
         
         // Patient Dashboard
         patientDashboard: "Patient Dashboard",
@@ -117,7 +138,12 @@ const translations = {
         
         // Footer
         footerTagline: "Community-based patient assistance platform",
-        allRights: "All rights reserved."
+        allRights: "All rights reserved.",
+        
+        // Loading states
+        loading: "Loading...",
+        saving: "Saving...",
+        deleting: "Deleting..."
     },
     
     bn: {
@@ -178,6 +204,9 @@ const translations = {
         descriptionRequired: "আপনার কী সাহায্য দরকার তা বর্ণনা করুন",
         phoneRequired: "ফোন নম্বর প্রয়োজন",
         phoneInvalid: "একটি বৈধ ফোন নম্বর লিখুন",
+        loginError: "ভুল ইমেইল বা পাসওয়ার্ড",
+        signupError: "অ্যাকাউন্ট তৈরি করা যায়নি। আবার চেষ্টা করুন।",
+        emailExists: "এই ইমেইলে একটি অ্যাকাউন্ট আছে",
         
         // Patient Dashboard
         patientDashboard: "রোগীর ড্যাশবোর্ড",
@@ -230,7 +259,12 @@ const translations = {
         
         // Footer
         footerTagline: "সম্প্রদায়-ভিত্তিক রোগী সহায়তা প্ল্যাটফর্ম",
-        allRights: "সর্বস্বত্ব সংরক্ষিত।"
+        allRights: "সর্বস্বত্ব সংরক্ষিত।",
+        
+        // Loading states
+        loading: "লোড হচ্ছে...",
+        saving: "সংরক্ষণ করা হচ্ছে...",
+        deleting: "মুছে ফেলা হচ্ছে..."
     }
 };
 
@@ -255,9 +289,11 @@ const state = {
     currentLang: 'en',
     currentSection: 'home',
     currentUser: null,
+    userRole: null,
     isEditing: false,
-    patientRequests: [],
-    previousSection: 'home'
+    currentRequestId: null,
+    previousSection: 'home',
+    isLoading: false
 };
 
 // ==================== INITIALIZATION ====================
@@ -265,19 +301,6 @@ document.addEventListener('DOMContentLoaded', function() {
     // Load saved language preference
     const savedLang = localStorage.getItem('hadiHealthcareLang') || 'en';
     state.currentLang = savedLang;
-    
-    // Load saved requests from localStorage
-    const savedRequests = localStorage.getItem('hadiHealthcareRequests');
-    if (savedRequests) {
-        state.patientRequests = JSON.parse(savedRequests);
-    }
-    
-    // Load user session
-    const savedUser = localStorage.getItem('hadiHealthcareUser');
-    if (savedUser) {
-        state.currentUser = JSON.parse(savedUser);
-        updateUserUI();
-    }
     
     // Initialize UI
     initLanguageToggle();
@@ -291,7 +314,55 @@ document.addEventListener('DOMContentLoaded', function() {
     // Apply translations
     applyTranslations();
     updateLanguageToggle();
+    
+    // Listen for auth state changes
+    auth.onAuthStateChanged(handleAuthStateChange);
 });
+
+// ==================== FIREBASE AUTH STATE LISTENER ====================
+/**
+ * Handle authentication state changes
+ * @param {Object} user - Firebase user object
+ */
+async function handleAuthStateChange(user) {
+    if (user) {
+        // User is signed in
+        try {
+            // Get user data from Firestore
+            const userDoc = await db.collection('users').doc(user.uid).get();
+            
+            if (userDoc.exists) {
+                const userData = userDoc.data();
+                state.currentUser = {
+                    uid: user.uid,
+                    email: user.email,
+                    name: userData.name,
+                    role: userData.role
+                };
+                state.userRole = userData.role;
+                
+                updateUserUI();
+                
+                // Navigate to appropriate dashboard if on auth page
+                if (state.currentSection === 'auth') {
+                    if (state.userRole === 'patient') {
+                        showSection('patientDashboard');
+                        loadPatientRequest();
+                    } else {
+                        showSection('helperDashboard');
+                    }
+                }
+            }
+        } catch (error) {
+            console.error('Error fetching user data:', error);
+        }
+    } else {
+        // User is signed out
+        state.currentUser = null;
+        state.userRole = null;
+        updateUserUI();
+    }
+}
 
 // ==================== LANGUAGE SYSTEM ====================
 /**
@@ -374,12 +445,13 @@ function t(key) {
 function initNavigation() {
     // Need Help button
     document.getElementById('needHelpBtn').addEventListener('click', function() {
-        if (state.currentUser && state.currentUser.role === 'patient') {
+        if (state.currentUser && state.userRole === 'patient') {
             showSection('patientDashboard');
+        } else if (state.currentUser && state.userRole === 'helper') {
+            showNotification('You are registered as a helper. Please create a patient account to post requests.', 'warning');
         } else {
             state.previousSection = 'home';
             showSection('auth');
-            // Pre-select patient role
             setTimeout(() => {
                 const patientRadio = document.querySelector('input[name="role"][value="patient"]');
                 if (patientRadio) patientRadio.checked = true;
@@ -389,12 +461,13 @@ function initNavigation() {
     
     // Want to Help button
     document.getElementById('wantHelpBtn').addEventListener('click', function() {
-        if (state.currentUser && state.currentUser.role === 'helper') {
+        if (state.currentUser && state.userRole === 'helper') {
             showSection('helperDashboard');
+        } else if (state.currentUser && state.userRole === 'patient') {
+            showNotification('You are registered as a patient. Please create a helper account to assist others.', 'warning');
         } else {
             state.previousSection = 'home';
             showSection('auth');
-            // Pre-select helper role
             setTimeout(() => {
                 const helperRadio = document.querySelector('input[name="role"][value="helper"]');
                 if (helperRadio) helperRadio.checked = true;
@@ -453,12 +526,10 @@ function initAuthForms() {
  * @param {string} tabName - 'login' or 'signup'
  */
 function switchAuthTab(tabName) {
-    // Update tab buttons
     document.querySelectorAll('.auth-tab').forEach(tab => {
         tab.classList.toggle('active', tab.dataset.tab === tabName);
     });
     
-    // Update forms
     document.querySelectorAll('.auth-form').forEach(form => {
         form.classList.remove('active');
     });
@@ -469,7 +540,6 @@ function switchAuthTab(tabName) {
         document.getElementById('signupForm').classList.add('active');
     }
     
-    // Clear errors
     clearFormErrors();
 }
 
@@ -477,7 +547,7 @@ function switchAuthTab(tabName) {
  * Handle login form submission
  * @param {Event} e - Form submit event
  */
-function handleLogin(e) {
+async function handleLogin(e) {
     e.preventDefault();
     clearFormErrors();
     
@@ -502,20 +572,51 @@ function handleLogin(e) {
     }
     
     if (isValid) {
-        // Simulate login - In production, this would call Firebase Auth
-        const savedUsers = JSON.parse(localStorage.getItem('hadiHealthcareUsers') || '[]');
-        const user = savedUsers.find(u => u.email === email);
+        setLoading(true);
         
-        if (user && user.password === password) {
-            loginUser(user);
-        } else {
-            // For demo, create a dummy login
-            const demoUser = {
-                email: email,
-                name: email.split('@')[0],
-                role: 'patient' // Default role for demo
-            };
-            loginUser(demoUser);
+        try {
+            // Sign in with Firebase
+            const userCredential = await auth.signInWithEmailAndPassword(email, password);
+            
+            // Get user role from Firestore
+            const userDoc = await db.collection('users').doc(userCredential.user.uid).get();
+            
+            if (userDoc.exists) {
+                const userData = userDoc.data();
+                state.currentUser = {
+                    uid: userCredential.user.uid,
+                    email: email,
+                    name: userData.name,
+                    role: userData.role
+                };
+                state.userRole = userData.role;
+                
+                updateUserUI();
+                
+                // Navigate to appropriate dashboard
+                if (userData.role === 'patient') {
+                    showSection('patientDashboard');
+                    loadPatientRequest();
+                } else {
+                    showSection('helperDashboard');
+                }
+                
+                // Clear form
+                document.getElementById('loginForm').reset();
+            }
+        } catch (error) {
+            console.error('Login error:', error);
+            
+            // Show appropriate error message
+            if (error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
+                showError('loginPasswordError', t('loginError'));
+            } else if (error.code === 'auth/too-many-requests') {
+                showError('loginPasswordError', 'Too many attempts. Please try again later.');
+            } else {
+                showError('loginPasswordError', error.message);
+            }
+        } finally {
+            setLoading(false);
         }
     }
 }
@@ -524,7 +625,7 @@ function handleLogin(e) {
  * Handle signup form submission
  * @param {Event} e - Form submit event
  */
-function handleSignup(e) {
+async function handleSignup(e) {
     e.preventDefault();
     clearFormErrors();
     
@@ -573,62 +674,81 @@ function handleSignup(e) {
     }
     
     if (isValid) {
-        // Create user - In production, this would call Firebase Auth
-        const newUser = {
-            name: name,
-            email: email,
-            password: password, // In production, never store plain passwords
-            role: role.value
-        };
+        setLoading(true);
         
-        // Save to localStorage (demo only)
-        const savedUsers = JSON.parse(localStorage.getItem('hadiHealthcareUsers') || '[]');
-        savedUsers.push(newUser);
-        localStorage.setItem('hadiHealthcareUsers', JSON.stringify(savedUsers));
-        
-        loginUser(newUser);
-    }
-}
-
-/**
- * Log in a user and navigate to appropriate dashboard
- * @param {Object} user - User object
- */
-function loginUser(user) {
-    state.currentUser = {
-        name: user.name,
-        email: user.email,
-        role: user.role
-    };
-    
-    // Save to session
-    localStorage.setItem('hadiHealthcareUser', JSON.stringify(state.currentUser));
-    
-    updateUserUI();
-    
-    // Navigate to appropriate dashboard
-    if (user.role === 'patient') {
-        showSection('patientDashboard');
-        loadPatientRequest();
-    } else {
-        showSection('helperDashboard');
+        try {
+            // Create user with Firebase Auth
+            const userCredential = await auth.createUserWithEmailAndPassword(email, password);
+            
+            // Store additional user data in Firestore
+            await db.collection('users').doc(userCredential.user.uid).set({
+                name: name,
+                email: email,
+                role: role.value,
+                createdAt: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            
+            state.currentUser = {
+                uid: userCredential.user.uid,
+                email: email,
+                name: name,
+                role: role.value
+            };
+            state.userRole = role.value;
+            
+            updateUserUI();
+            
+            // Navigate to appropriate dashboard
+            if (role.value === 'patient') {
+                showSection('patientDashboard');
+            } else {
+                showSection('helperDashboard');
+            }
+            
+            // Clear form
+            document.getElementById('signupForm').reset();
+            
+            showNotification('Account created successfully!', 'success');
+            
+        } catch (error) {
+            console.error('Signup error:', error);
+            
+            if (error.code === 'auth/email-already-in-use') {
+                showError('signupEmailError', t('emailExists'));
+            } else if (error.code === 'auth/weak-password') {
+                showError('signupPasswordError', t('passwordMin'));
+            } else {
+                showError('signupEmailError', t('signupError'));
+            }
+        } finally {
+            setLoading(false);
+        }
     }
 }
 
 /**
  * Log out the current user
  */
-function logout() {
-    state.currentUser = null;
-    localStorage.removeItem('hadiHealthcareUser');
-    
-    // Clear forms
-    document.getElementById('loginForm').reset();
-    document.getElementById('signupForm').reset();
-    document.getElementById('requestForm').reset();
-    
-    updateUserUI();
-    showSection('home');
+async function logout() {
+    try {
+        await auth.signOut();
+        
+        state.currentUser = null;
+        state.userRole = null;
+        
+        // Clear forms
+        document.getElementById('loginForm').reset();
+        document.getElementById('signupForm').reset();
+        document.getElementById('requestForm').reset();
+        
+        updateUserUI();
+        showSection('home');
+        
+        showNotification('Logged out successfully', 'success');
+    } catch (error) {
+        console.error('Logout error:', error);
+        showNotification('Error logging out', 'error');
+    }
 }
 
 /**
@@ -651,13 +771,11 @@ function updateUserUI() {
  * Initialize city search functionality
  */
 function initCitySearch() {
-    // Treatment city search (Patient Dashboard)
     const treatmentCityInput = document.getElementById('treatmentCity');
     const treatmentCitySuggestions = document.getElementById('treatmentCitySuggestions');
     
     setupCitySearch(treatmentCityInput, treatmentCitySuggestions);
     
-    // Helper city search
     const helperCityInput = document.getElementById('helperCitySearch');
     const helperCitySuggestions = document.getElementById('helperCitySuggestions');
     
@@ -666,9 +784,6 @@ function initCitySearch() {
 
 /**
  * Set up city search for an input field
- * @param {HTMLElement} input - Input element
- * @param {HTMLElement} suggestionsContainer - Suggestions container element
- * @param {boolean} isHelper - Whether this is the helper search
  */
 function setupCitySearch(input, suggestionsContainer, isHelper = false) {
     input.addEventListener('input', function() {
@@ -679,7 +794,6 @@ function setupCitySearch(input, suggestionsContainer, isHelper = false) {
             return;
         }
         
-        // Filter cities
         const matches = cities.filter(city => 
             city.toLowerCase().includes(query)
         );
@@ -691,14 +805,12 @@ function setupCitySearch(input, suggestionsContainer, isHelper = false) {
         }
     });
     
-    // Close suggestions when clicking outside
     document.addEventListener('click', function(e) {
         if (!input.contains(e.target) && !suggestionsContainer.contains(e.target)) {
             suggestionsContainer.classList.remove('active');
         }
     });
     
-    // Handle keyboard navigation
     input.addEventListener('keydown', function(e) {
         const suggestions = suggestionsContainer.querySelectorAll('.city-suggestion');
         const current = suggestionsContainer.querySelector('.city-suggestion.selected');
@@ -738,10 +850,6 @@ function setupCitySearch(input, suggestionsContainer, isHelper = false) {
 
 /**
  * Render city suggestions
- * @param {Array} matches - Matching cities
- * @param {HTMLElement} container - Suggestions container
- * @param {HTMLElement} input - Input element
- * @param {boolean} isHelper - Whether this is the helper search
  */
 function renderCitySuggestions(matches, container, input, isHelper) {
     container.innerHTML = matches.map(city => 
@@ -750,7 +858,6 @@ function renderCitySuggestions(matches, container, input, isHelper) {
     
     container.classList.add('active');
     
-    // Add click handlers
     container.querySelectorAll('.city-suggestion').forEach(item => {
         item.addEventListener('click', function() {
             const city = this.dataset.city;
@@ -770,13 +877,11 @@ function renderCitySuggestions(matches, container, input, isHelper) {
  */
 function initPatientDashboard() {
     const requestForm = document.getElementById('requestForm');
-    const submitBtn = document.getElementById('submitRequestBtn');
     const updateBtn = document.getElementById('updateRequestBtn');
     const cancelBtn = document.getElementById('cancelEditBtn');
     const editBtn = document.getElementById('editRequestBtn');
     const deleteBtn = document.getElementById('deleteRequestBtn');
     
-    // Form submission
     requestForm.addEventListener('submit', function(e) {
         e.preventDefault();
         
@@ -787,23 +892,16 @@ function initPatientDashboard() {
         }
     });
     
-    // Update button
     updateBtn.addEventListener('click', updatePatientRequest);
-    
-    // Cancel edit button
     cancelBtn.addEventListener('click', cancelEdit);
-    
-    // Edit button
     editBtn.addEventListener('click', editPatientRequest);
-    
-    // Delete button
     deleteBtn.addEventListener('click', deletePatientRequest);
 }
 
 /**
- * Submit a new patient request
+ * Submit a new patient request to Firebase
  */
-function submitPatientRequest() {
+async function submitPatientRequest() {
     clearFormErrors();
     
     const name = document.getElementById('patientName').value.trim();
@@ -813,7 +911,6 @@ function submitPatientRequest() {
     
     let isValid = true;
     
-    // Validate
     if (!name) {
         showError('patientNameError', t('nameRequired'));
         isValid = false;
@@ -837,61 +934,122 @@ function submitPatientRequest() {
         isValid = false;
     }
     
-    if (isValid) {
-        const request = {
-            id: generateId(),
-            userId: state.currentUser.email,
-            name: name,
-            city: city,
-            description: description,
-            phone: phone,
-            createdAt: new Date().toISOString()
-        };
+    if (isValid && state.currentUser) {
+        setLoading(true);
         
-        // Add to state
-        state.patientRequests.push(request);
-        saveRequests();
+        try {
+            // Check if user already has a request
+            const existingRequest = await db.collection('requests')
+                .where('userId', '==', state.currentUser.uid)
+                .limit(1)
+                .get();
+            
+            if (!existingRequest.empty) {
+                showNotification('You already have an active request. Please edit or delete it first.', 'warning');
+                setLoading(false);
+                return;
+            }
+            
+            // Add request to Firestore
+            const docRef = await db.collection('requests').add({
+                userId: state.currentUser.uid,
+                userEmail: state.currentUser.email,
+                name: name,
+                city: city,
+                description: description,
+                phone: phone,
+                createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+                status: 'active'
+            });
+            
+            // Display the request
+            displayMyRequest({
+                id: docRef.id,
+                name: name,
+                city: city,
+                description: description,
+                phone: phone
+            });
+            
+            state.currentRequestId = docRef.id;
+            
+            document.getElementById('requestForm').reset();
+            showNotification(t('requestPosted'), 'success');
+            
+        } catch (error) {
+            console.error('Error submitting request:', error);
+            showNotification('Error submitting request. Please try again.', 'error');
+        } finally {
+            setLoading(false);
+        }
+    }
+}
+
+/**
+ * Load patient's existing request from Firebase
+ */
+async function loadPatientRequest() {
+    if (!state.currentUser) return;
+    
+    try {
+        const querySnapshot = await db.collection('requests')
+            .where('userId', '==', state.currentUser.uid)
+            .limit(1)
+            .get();
         
-        // Update UI
-        displayMyRequest(request);
-        document.getElementById('requestForm').reset();
-        
-        // Show success message
-        showNotification(t('requestPosted'), 'success');
+        if (!querySnapshot.empty) {
+            const doc = querySnapshot.docs[0];
+            const data = doc.data();
+            
+            state.currentRequestId = doc.id;
+            
+            displayMyRequest({
+                id: doc.id,
+                name: data.name,
+                city: data.city,
+                description: data.description,
+                phone: data.phone
+            });
+        }
+    } catch (error) {
+        console.error('Error loading request:', error);
     }
 }
 
 /**
  * Edit the patient's request
  */
-function editPatientRequest() {
-    const userRequest = state.patientRequests.find(
-        r => r.userId === state.currentUser.email
-    );
+async function editPatientRequest() {
+    if (!state.currentRequestId) return;
     
-    if (userRequest) {
-        state.isEditing = true;
+    try {
+        const doc = await db.collection('requests').doc(state.currentRequestId).get();
         
-        // Populate form
-        document.getElementById('patientName').value = userRequest.name;
-        document.getElementById('treatmentCity').value = userRequest.city;
-        document.getElementById('helpDescription').value = userRequest.description;
-        document.getElementById('patientPhone').value = userRequest.phone;
-        
-        // Update buttons
-        document.getElementById('submitRequestBtn').classList.add('hidden');
-        document.getElementById('updateRequestBtn').classList.remove('hidden');
-        document.getElementById('cancelEditBtn').classList.remove('hidden');
-        
-        // Scroll to form
-        document.getElementById('requestForm').scrollIntoView({ behavior: 'smooth' });
+        if (doc.exists) {
+            const data = doc.data();
+            state.isEditing = true;
+            
+            document.getElementById('patientName').value = data.name;
+            document.getElementById('treatmentCity').value = data.city;
+            document.getElementById('helpDescription').value = data.description;
+            document.getElementById('patientPhone').value = data.phone;
+            
+            document.getElementById('submitRequestBtn').classList.add('hidden');
+            document.getElementById('updateRequestBtn').classList.remove('hidden');
+            document.getElementById('cancelEditBtn').classList.remove('hidden');
+            
+            document.getElementById('requestForm').scrollIntoView({ behavior: 'smooth' });
+        }
+    } catch (error) {
+        console.error('Error loading request for edit:', error);
+        showNotification('Error loading request', 'error');
     }
 }
 
 /**
- * Update the patient's request
+ * Update the patient's request in Firebase
  */
-function updatePatientRequest() {
+async function updatePatientRequest() {
     clearFormErrors();
     
     const name = document.getElementById('patientName').value.trim();
@@ -901,7 +1059,6 @@ function updatePatientRequest() {
     
     let isValid = true;
     
-    // Validate
     if (!name) {
         showError('patientNameError', t('nameRequired'));
         isValid = false;
@@ -925,27 +1082,34 @@ function updatePatientRequest() {
         isValid = false;
     }
     
-    if (isValid) {
-        // Find and update request
-        const index = state.patientRequests.findIndex(
-            r => r.userId === state.currentUser.email
-        );
+    if (isValid && state.currentRequestId) {
+        setLoading(true);
         
-        if (index !== -1) {
-            state.patientRequests[index] = {
-                ...state.patientRequests[index],
+        try {
+            await db.collection('requests').doc(state.currentRequestId).update({
                 name: name,
                 city: city,
                 description: description,
                 phone: phone,
-                updatedAt: new Date().toISOString()
-            };
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            });
             
-            saveRequests();
-            displayMyRequest(state.patientRequests[index]);
+            displayMyRequest({
+                id: state.currentRequestId,
+                name: name,
+                city: city,
+                description: description,
+                phone: phone
+            });
+            
             cancelEdit();
-            
             showNotification(t('requestUpdated'), 'success');
+            
+        } catch (error) {
+            console.error('Error updating request:', error);
+            showNotification('Error updating request', 'error');
+        } finally {
+            setLoading(false);
         }
     }
 }
@@ -963,46 +1127,38 @@ function cancelEdit() {
 }
 
 /**
- * Delete the patient's request
+ * Delete the patient's request from Firebase
  */
-function deletePatientRequest() {
-    if (confirm(state.currentLang === 'en' ? 
-        'Are you sure you want to delete your request?' : 
-        'আপনি কি নিশ্চিত যে আপনি আপনার অনুরোধ মুছতে চান?')) {
+async function deletePatientRequest() {
+    const confirmMessage = state.currentLang === 'en' 
+        ? 'Are you sure you want to delete your request?' 
+        : 'আপনি কি নিশ্চিত যে আপনি আপনার অনুরোধ মুছতে চান?';
+    
+    if (confirm(confirmMessage) && state.currentRequestId) {
+        setLoading(true);
         
-        state.patientRequests = state.patientRequests.filter(
-            r => r.userId !== state.currentUser.email
-        );
-        
-        saveRequests();
-        
-        // Update UI
-        document.getElementById('myRequestCard').classList.add('hidden');
-        document.getElementById('noRequestState').classList.remove('hidden');
-        cancelEdit();
-        
-        showNotification(t('requestDeleted'), 'success');
-    }
-}
-
-/**
- * Load and display the patient's request
- */
-function loadPatientRequest() {
-    if (state.currentUser && state.currentUser.role === 'patient') {
-        const userRequest = state.patientRequests.find(
-            r => r.userId === state.currentUser.email
-        );
-        
-        if (userRequest) {
-            displayMyRequest(userRequest);
+        try {
+            await db.collection('requests').doc(state.currentRequestId).delete();
+            
+            state.currentRequestId = null;
+            
+            document.getElementById('myRequestCard').classList.add('hidden');
+            document.getElementById('noRequestState').classList.remove('hidden');
+            cancelEdit();
+            
+            showNotification(t('requestDeleted'), 'success');
+            
+        } catch (error) {
+            console.error('Error deleting request:', error);
+            showNotification('Error deleting request', 'error');
+        } finally {
+            setLoading(false);
         }
     }
 }
 
 /**
  * Display the patient's request in the UI
- * @param {Object} request - The request object
  */
 function displayMyRequest(request) {
     const card = document.getElementById('myRequestCard');
@@ -1035,43 +1191,58 @@ function initHelperDashboard() {
 }
 
 /**
- * Select a city and display matching requests
- * @param {string} city - Selected city name
+ * Select a city and fetch matching requests from Firebase
  */
-function selectHelperCity(city) {
-    // Show selected city display
+async function selectHelperCity(city) {
     document.getElementById('selectedCityDisplay').classList.remove('hidden');
     document.getElementById('selectedCityName').textContent = city;
     
-    // Filter requests for this city
-    const cityRequests = state.patientRequests.filter(
-        r => r.city.toLowerCase() === city.toLowerCase()
-    );
+    setLoading(true);
     
-    // Update UI
-    const searchPrompt = document.getElementById('searchPromptState');
-    const noResults = document.getElementById('noResultsState');
-    const grid = document.getElementById('requestsGrid');
-    const countEl = document.getElementById('requestCount');
-    
-    searchPrompt.classList.add('hidden');
-    
-    if (cityRequests.length === 0) {
-        noResults.classList.remove('hidden');
-        grid.classList.add('hidden');
-        countEl.textContent = '';
-    } else {
-        noResults.classList.add('hidden');
-        grid.classList.remove('hidden');
-        countEl.textContent = `${cityRequests.length} ${t('requestsFound')}`;
+    try {
+        // Query Firestore for requests in this city
+        const querySnapshot = await db.collection('requests')
+            .where('city', '==', city)
+            .where('status', '==', 'active')
+            .get();
         
-        renderHelperRequestCards(cityRequests);
+        const cityRequests = [];
+        querySnapshot.forEach(doc => {
+            cityRequests.push({
+                id: doc.id,
+                ...doc.data()
+            });
+        });
+        
+        const searchPrompt = document.getElementById('searchPromptState');
+        const noResults = document.getElementById('noResultsState');
+        const grid = document.getElementById('requestsGrid');
+        const countEl = document.getElementById('requestCount');
+        
+        searchPrompt.classList.add('hidden');
+        
+        if (cityRequests.length === 0) {
+            noResults.classList.remove('hidden');
+            grid.classList.add('hidden');
+            countEl.textContent = '';
+        } else {
+            noResults.classList.add('hidden');
+            grid.classList.remove('hidden');
+            countEl.textContent = `${cityRequests.length} ${t('requestsFound')}`;
+            
+            renderHelperRequestCards(cityRequests);
+        }
+        
+    } catch (error) {
+        console.error('Error fetching requests:', error);
+        showNotification('Error loading requests', 'error');
+    } finally {
+        setLoading(false);
     }
 }
 
 /**
  * Render request cards for helpers
- * @param {Array} requests - Array of request objects
  */
 function renderHelperRequestCards(requests) {
     const grid = document.getElementById('requestsGrid');
@@ -1079,8 +1250,8 @@ function renderHelperRequestCards(requests) {
     grid.innerHTML = requests.map(request => `
         <div class="helper-request-card">
             <div class="request-header">
-                <span class="request-city">${request.city}</span>
-                <span class="request-status active" data-text="activeStatus">${t('activeStatus')}</span>
+                <span class="request-city">${escapeHtml(request.city)}</span>
+                <span class="request-status active">${t('activeStatus')}</span>
             </div>
             <h3 class="request-name">${escapeHtml(request.name)}</h3>
             <p class="request-description">${escapeHtml(request.description)}</p>
@@ -1088,7 +1259,7 @@ function renderHelperRequestCards(requests) {
                 <span class="phone-icon">📞</span>
                 <span>${escapeHtml(request.phone)}</span>
             </div>
-            <a href="tel:${request.phone}" class="btn btn-primary call-patient-btn" data-text="callPatient">
+            <a href="tel:${escapeHtml(request.phone)}" class="btn btn-primary call-patient-btn">
                 ${t('callPatient')}
             </a>
         </div>
@@ -1103,9 +1274,8 @@ function initDisclaimerNav() {
     const backBtn = document.getElementById('disclaimerBackBtn');
     
     backBtn.addEventListener('click', function() {
-        // Go back to previous section based on user role
         if (state.currentUser) {
-            if (state.currentUser.role === 'patient') {
+            if (state.userRole === 'patient') {
                 showSection('patientDashboard');
             } else {
                 showSection('helperDashboard');
@@ -1119,8 +1289,6 @@ function initDisclaimerNav() {
 // ==================== UTILITY FUNCTIONS ====================
 /**
  * Show error message
- * @param {string} elementId - ID of the error element
- * @param {string} message - Error message
  */
 function showError(elementId, message) {
     const errorEl = document.getElementById(elementId);
@@ -1128,7 +1296,6 @@ function showError(elementId, message) {
         errorEl.textContent = message;
     }
     
-    // Add error class to input
     const inputId = elementId.replace('Error', '');
     const input = document.getElementById(inputId);
     if (input) {
@@ -1151,8 +1318,6 @@ function clearFormErrors() {
 
 /**
  * Validate email format
- * @param {string} email - Email address
- * @returns {boolean} Is valid email
  */
 function isValidEmail(email) {
     const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -1161,27 +1326,14 @@ function isValidEmail(email) {
 
 /**
  * Validate phone number format
- * @param {string} phone - Phone number
- * @returns {boolean} Is valid phone
  */
 function isValidPhone(phone) {
-    // Basic validation: at least 8 digits
     const digits = phone.replace(/\D/g, '');
     return digits.length >= 8;
 }
 
 /**
- * Generate unique ID
- * @returns {string} Unique ID
- */
-function generateId() {
-    return Date.now().toString(36) + Math.random().toString(36).substr(2);
-}
-
-/**
  * Escape HTML to prevent XSS
- * @param {string} text - Text to escape
- * @returns {string} Escaped text
  */
 function escapeHtml(text) {
     const div = document.createElement('div');
@@ -1190,19 +1342,24 @@ function escapeHtml(text) {
 }
 
 /**
- * Save requests to localStorage
+ * Set loading state
  */
-function saveRequests() {
-    localStorage.setItem('hadiHealthcareRequests', JSON.stringify(state.patientRequests));
+function setLoading(isLoading) {
+    state.isLoading = isLoading;
+    
+    // Disable/enable all buttons during loading
+    const buttons = document.querySelectorAll('button[type="submit"], .btn-primary, .btn-secondary');
+    buttons.forEach(btn => {
+        btn.disabled = isLoading;
+    });
+    
+    // You can add a loading spinner here if desired
 }
 
 /**
  * Show notification message
- * @param {string} message - Message to show
- * @param {string} type - Type of notification ('success', 'error', 'warning')
  */
 function showNotification(message, type = 'success') {
-    // Create notification element
     const notification = document.createElement('div');
     notification.className = `notification notification-${type}`;
     notification.innerHTML = `
@@ -1210,12 +1367,13 @@ function showNotification(message, type = 'success') {
         <button onclick="this.parentElement.remove()">×</button>
     `;
     
-    // Add styles
+    const bgColor = type === 'success' ? '#00cc66' : type === 'error' ? '#ff4444' : '#ffaa00';
+    
     notification.style.cssText = `
         position: fixed;
         top: 80px;
         right: 20px;
-        background: ${type === 'success' ? '#00cc66' : type === 'error' ? '#ff4444' : '#ffaa00'};
+        background: ${bgColor};
         color: white;
         padding: 1rem 1.5rem;
         border-radius: 8px;
@@ -1225,9 +1383,9 @@ function showNotification(message, type = 'success') {
         z-index: 1001;
         animation: slideIn 0.3s ease;
         box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        max-width: 90%;
     `;
     
-    // Add animation keyframes if not exists
     if (!document.getElementById('notificationStyles')) {
         const style = document.createElement('style');
         style.id = 'notificationStyles';
@@ -1252,137 +1410,9 @@ function showNotification(message, type = 'success') {
     
     document.body.appendChild(notification);
     
-    // Auto remove after 5 seconds
     setTimeout(() => {
-        notification.remove();
+        if (notification.parentElement) {
+            notification.remove();
+        }
     }, 5000);
 }
-
-// ==================== FIREBASE READY STRUCTURE ====================
-/**
- * Firebase configuration placeholder
- * Uncomment and configure when integrating with Firebase
- */
-/*
-const firebaseConfig = {
-    apiKey: "YOUR_API_KEY",
-    authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-    projectId: "YOUR_PROJECT_ID",
-    storageBucket: "YOUR_PROJECT_ID.appspot.com",
-    messagingSenderId: "YOUR_SENDER_ID",
-    appId: "YOUR_APP_ID"
-};
-
-// Initialize Firebase
-// firebase.initializeApp(firebaseConfig);
-// const auth = firebase.auth();
-// const db = firebase.firestore();
-
-// Firebase Auth Functions (to replace localStorage logic)
-async function firebaseLogin(email, password) {
-    try {
-        const userCredential = await auth.signInWithEmailAndPassword(email, password);
-        // Get user data from Firestore
-        const userDoc = await db.collection('users').doc(userCredential.user.uid).get();
-        return userDoc.data();
-    } catch (error) {
-        throw error;
-    }
-}
-
-async function firebaseSignup(name, email, password, role) {
-    try {
-        const userCredential = await auth.createUserWithEmailAndPassword(email, password);
-        // Store user data in Firestore
-        await db.collection('users').doc(userCredential.user.uid).set({
-            name: name,
-            email: email,
-            role: role,
-            createdAt: firebase.firestore.FieldValue.serverTimestamp()
-        });
-        return { name, email, role };
-    } catch (error) {
-        throw error;
-    }
-}
-
-async function firebaseLogout() {
-    await auth.signOut();
-}
-
-async function submitRequestToFirebase(request) {
-    try {
-        await db.collection('requests').add({
-            ...request,
-            createdAt: firebase.firestore.FieldValue.serverTimestamp()
-        });
-    } catch (error) {
-        throw error;
-    }
-}
-
-async function getRequestsByCity(city) {
-    try {
-        const snapshot = await db.collection('requests')
-            .where('city', '==', city)
-            .get();
-        return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-    } catch (error) {
-        throw error;
-    }
-}
-*/
-
-// ==================== DEMO DATA ====================
-/**
- * Add some demo requests if none exist
- * This helps demonstrate the platform functionality
- */
-function addDemoData() {
-    if (state.patientRequests.length === 0) {
-        const demoRequests = [
-            {
-                id: generateId(),
-                userId: 'demo1@example.com',
-                name: 'Rahim Ahmed',
-                city: 'Dhaka',
-                description: 'Need help finding accommodation near Dhaka Medical College Hospital for 3 days. Also need someone to help navigate the hospital.',
-                phone: '+8801712345678',
-                createdAt: new Date().toISOString()
-            },
-            {
-                id: generateId(),
-                userId: 'demo2@example.com',
-                name: 'Fatima Begum',
-                city: 'Chittagong',
-                description: 'Coming from Sylhet for cancer treatment. Need assistance with transport from the bus station to the hospital.',
-                phone: '+8801823456789',
-                createdAt: new Date().toISOString()
-            },
-            {
-                id: generateId(),
-                userId: 'demo3@example.com',
-                name: 'Karim Uddin',
-                city: 'Dhaka',
-                description: 'Need a guide who knows National Institute of Cardiovascular Diseases. First time in Dhaka.',
-                phone: '+8801934567890',
-                createdAt: new Date().toISOString()
-            },
-            {
-                id: generateId(),
-                userId: 'demo4@example.com',
-                name: 'Salma Khatun',
-                city: 'Rajshahi',
-                description: 'Looking for someone who can help with translation (I speak only Sylheti) and hospital formalities.',
-                phone: '+8801645678901',
-                createdAt: new Date().toISOString()
-            }
-        ];
-        
-        state.patientRequests = demoRequests;
-        saveRequests();
-    }
-}
-
-// Initialize demo data
-addDemoData();
